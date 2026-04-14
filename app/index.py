@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, redirect, request
+from flask import Blueprint, render_template, redirect, request, session
 from .database import Case, db
 from datetime import datetime
 import json
@@ -18,41 +18,42 @@ def index():
 
     module_cards = [
         {
-            "title": "文书提交中心",
-            "subtitle": "从这里开始录入新案件，并触发分析、图谱和预测流程",
-            "href": "#submit-panel",
-            "tag": "首页工作台",
-            "accent": "cyan"
-        },
-        {
-            "title": "智能标注页面",
-            "subtitle": "进入后可核对案件摘要、关键词和图谱预览结果",
+            "title": "案件标注",
+            "subtitle": "核对案件摘要、关键词和图谱预览，适合提交后先做信息校验",
             "href": "/annotate",
             "tag": "标注",
             "accent": "blue"
         },
         {
-            "title": "知识图谱统计",
-            "subtitle": "进入后可查看完整知识图谱，并对图谱结果进行检查与纠偏",
+            "title": "案件统计",
+            "subtitle": "查看完整知识图谱、结构概览和图谱纠偏结果",
             "href": "/statistic",
             "tag": "统计",
             "accent": "violet"
         },
         {
-            "title": "判决预测页面",
-            "subtitle": "进入后可查看模型预测结果，并与真实判决逐项对照",
+            "title": "案件预测",
+            "subtitle": "查看模型预测结果，并与真实判决进行逐项对照",
             "href": "/predict",
             "tag": "预测",
             "accent": "teal"
         },
-        {
-            "title": "案件管理页面",
-            "subtitle": "进入后可检索、筛选和继续处理已有案件",
-            "href": "/manage",
-            "tag": "管理",
-            "accent": "indigo"
-        },
     ]
+
+    default_method_order = [
+        'official_step',
+        'self_hosted_lawgpt',
+        'coze_workflow',
+        'langgraph_workflow',
+    ]
+    labels = dict(settings.PREDICT_METHOD_LABELS or {})
+    overrides = session.get('ui_predict_method_labels') or {}
+    if isinstance(overrides, dict):
+        for method in default_method_order:
+            value = overrides.get(method)
+            if isinstance(value, str) and value.strip():
+                labels[method] = value.strip()
+    predict_method_options = [(m, labels.get(m, m)) for m in default_method_order]
 
     return render_template(
         'index.html',
@@ -61,7 +62,9 @@ def index():
         graphed_cases=graphed_cases,
         actual_cases=actual_cases,
         latest_case=latest_case,
-        module_cards=module_cards
+        module_cards=module_cards,
+        predict_method_options=predict_method_options,
+        predict_method_default=settings.PREDICT_METHOD_DEFAULT or 'official_step',
     )
 
 

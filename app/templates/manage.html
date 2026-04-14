@@ -19,9 +19,21 @@
             <div>
                 <p class="eyebrow">Case Management</p>
                 <h1>案件管理中心</h1>
-                <p class="subtitle">统一采用与统计页相近的卡片化布局，用于检索、筛选、跳转和维护案件数据。</p>
+                <p class="subtitle">本页专门负责案件库的增删改查。你可以在这里新增案件入口、搜索筛选、编辑案件内容和删除历史案件。</p>
+            </div>
+            <div class="header-actions">
+                <a href="/#submit-panel" class="primary-btn">新增案件</a>
+                <a href="/manage" class="ghost-link">刷新案件库</a>
             </div>
         </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash flash-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
 
         <section class="summary-grid">
             <div class="card summary-card">
@@ -29,22 +41,51 @@
                 <strong class="summary-value">{{ total_count }}</strong>
             </div>
             <div class="card summary-card">
-                <span class="summary-label">当前结果数</span>
+                <span class="summary-label">当前筛选结果</span>
                 <strong class="summary-value">{{ filtered_count }}</strong>
             </div>
             <div class="card summary-card">
-                <span class="summary-label">当前筛选</span>
-                <strong class="summary-text">
-                    {% if keyword %}关键词：{{ keyword }}{% elif selected_sort %}分类：{{ selected_sort }}{% else %}全部案件{% endif %}
-                </strong>
+                <span class="summary-label">已录入真实结果</span>
+                <strong class="summary-value">{{ actual_count }}</strong>
+            </div>
+            <div class="card summary-card">
+                <span class="summary-label">已生成图谱 / 已完成预测</span>
+                <strong class="summary-text">{{ graphed_count }} / {{ predicted_count }}</strong>
+            </div>
+        </section>
+
+        <section class="card toolbar-card">
+            <div class="toolbar-copy">
+                <h3>案件库操作区</h3>
+                <p>先通过搜索和筛选定位案件，再在下方列表中执行编辑或删除。新增案件统一从首页提交入口创建。</p>
+            </div>
+            <div class="toolbar-actions">
+                <a href="/#submit-panel" class="primary-btn">去首页新增案件</a>
+                {% if editing_case %}
+                    <a href="/manage" class="ghost-link">取消编辑</a>
+                {% endif %}
             </div>
         </section>
 
         <section class="card search-card">
+            {% set status_labels = {
+                'has_actual': '已录入真实结果',
+                'no_actual': '未录入真实结果',
+                'has_graph': '已生成图谱',
+                'no_graph': '未生成图谱',
+                'has_predict': '已生成预测',
+                'no_predict': '未生成预测'
+            } %}
+            {% set order_labels = {
+                'newest': '最新优先',
+                'oldest': '最早优先',
+                'name_asc': '名称升序',
+                'name_desc': '名称降序'
+            } %}
             <form method="GET" action="/manage" class="search-form">
                 <div class="field grow">
                     <label for="keyword">关键词搜索</label>
-                    <input id="keyword" type="text" name="keyword" placeholder="输入关键词搜索案件内容或关键词..." value="{{ keyword or '' }}">
+                    <input id="keyword" type="text" name="keyword" placeholder="输入案件名称、正文内容或关键词..." value="{{ keyword or '' }}">
                 </div>
                 <div class="field field-small">
                     <label for="sort">案件分类</label>
@@ -53,77 +94,200 @@
                         <option value="刑事案件" {% if selected_sort == '刑事案件' %}selected{% endif %}>刑事案件</option>
                         <option value="民事案件" {% if selected_sort == '民事案件' %}selected{% endif %}>民事案件</option>
                         <option value="行政案件" {% if selected_sort == '行政案件' %}selected{% endif %}>行政案件</option>
+                        <option value="其他" {% if selected_sort == '其他' %}selected{% endif %}>其他</option>
+                    </select>
+                </div>
+                <div class="field field-small">
+                    <label for="status">处理状态</label>
+                    <select id="status" name="status">
+                        <option value="">全部状态</option>
+                        <option value="has_actual" {% if selected_status == 'has_actual' %}selected{% endif %}>已录入真实结果</option>
+                        <option value="no_actual" {% if selected_status == 'no_actual' %}selected{% endif %}>未录入真实结果</option>
+                        <option value="has_graph" {% if selected_status == 'has_graph' %}selected{% endif %}>已生成图谱</option>
+                        <option value="no_graph" {% if selected_status == 'no_graph' %}selected{% endif %}>未生成图谱</option>
+                        <option value="has_predict" {% if selected_status == 'has_predict' %}selected{% endif %}>已生成预测</option>
+                        <option value="no_predict" {% if selected_status == 'no_predict' %}selected{% endif %}>未生成预测</option>
+                    </select>
+                </div>
+                <div class="field field-small">
+                    <label for="order">排序方式</label>
+                    <select id="order" name="order">
+                        <option value="newest" {% if selected_order == 'newest' %}selected{% endif %}>最新优先</option>
+                        <option value="oldest" {% if selected_order == 'oldest' %}selected{% endif %}>最早优先</option>
+                        <option value="name_asc" {% if selected_order == 'name_asc' %}selected{% endif %}>名称升序</option>
+                        <option value="name_desc" {% if selected_order == 'name_desc' %}selected{% endif %}>名称降序</option>
                     </select>
                 </div>
                 <div class="field actions">
-                    <button type="submit" class="primary-btn">搜索</button>
-                    <a href="/manage" class="ghost-link">重置</a>
+                    <button type="submit" class="primary-btn">搜索案件</button>
+                    <a href="/manage" class="ghost-link">清空筛选</a>
                 </div>
             </form>
-            {% if keyword or selected_sort %}
-                <p class="search-hint">
-                    已筛选出 {{ filtered_count }} 条结果
-                    {% if keyword %} · 关键词：<strong>{{ keyword }}</strong>{% endif %}
-                    {% if selected_sort %} · 分类：<strong>{{ selected_sort }}</strong>{% endif %}
-                </p>
-            {% endif %}
+            <p class="search-hint">
+                当前范围：
+                {% if keyword %}关键词 <strong>{{ keyword }}</strong>{% else %}全部关键词{% endif %}
+                ·
+                {% if selected_sort %}分类 <strong>{{ selected_sort }}</strong>{% else %}全部分类{% endif %}
+                ·
+                {% if selected_status %}状态 <strong>{{ status_labels.get(selected_status, '全部状态') }}</strong>{% else %}全部状态{% endif %}
+                ·
+                排序 <strong>{{ order_labels.get(selected_order, '最新优先') }}</strong>
+            </p>
         </section>
+
+        {% if editing_case %}
+            <section class="card edit-card">
+                <div class="section-head">
+                    <div>
+                        <h3>编辑案件</h3>
+                        <p>当前正在编辑：{{ editing_case.name }}</p>
+                    </div>
+                    <a href="/manage" class="ghost-link">退出编辑</a>
+                </div>
+                <form method="POST" action="/manage/update/{{ editing_case.id }}" class="edit-form">
+                    <input type="hidden" name="return_page" value="{{ pagination.page }}">
+                    <input type="hidden" name="return_keyword" value="{{ keyword or '' }}">
+                    <input type="hidden" name="return_sort" value="{{ selected_sort or '' }}">
+                    <input type="hidden" name="return_status" value="{{ selected_status or '' }}">
+                    <input type="hidden" name="return_order" value="{{ selected_order or 'newest' }}">
+                    <div class="field">
+                        <label for="edit-name">案件名称</label>
+                        <input id="edit-name" type="text" name="name" value="{{ editing_case.name }}" placeholder="请输入案件名称">
+                    </div>
+                    <div class="field">
+                        <label for="edit-sort">案件分类</label>
+                        <select id="edit-sort" name="sort">
+                            <option value="刑事案件" {% if editing_case.sort == '刑事案件' %}selected{% endif %}>刑事案件</option>
+                            <option value="民事案件" {% if editing_case.sort == '民事案件' %}selected{% endif %}>民事案件</option>
+                            <option value="行政案件" {% if editing_case.sort == '行政案件' %}selected{% endif %}>行政案件</option>
+                            <option value="其他" {% if editing_case.sort == '其他' or not editing_case.sort %}selected{% endif %}>其他</option>
+                        </select>
+                    </div>
+                    <div class="field full">
+                        <label for="edit-actual-result">真实判决结果</label>
+                        <textarea id="edit-actual-result" name="actual_result" placeholder="请输入真实判决结果，用于后续预测对照">{{ editing_case.get_actual_result() }}</textarea>
+                    </div>
+                    <div class="field full">
+                        <label for="edit-content">案件正文</label>
+                        <textarea id="edit-content" name="content" class="content-input" placeholder="请输入或修正案件正文">{{ editing_case.content or '' }}</textarea>
+                    </div>
+                    <div class="field full">
+                        <label>保存后可选操作</label>
+                        <div class="check-grid">
+                            <label class="check-item">
+                                <input type="checkbox" name="rebuild_graph" value="1">
+                                <span>根据最新正文重新抽取知识图谱</span>
+                            </label>
+                            <label class="check-item">
+                                <input type="checkbox" name="rebuild_prediction" value="1">
+                                <span>根据最新正文重新生成预测结果</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="edit-actions">
+                        <button type="submit" class="primary-btn">保存修改</button>
+                        <a href="/manage" class="ghost-link">取消</a>
+                    </div>
+                </form>
+            </section>
+        {% endif %}
 
         <section class="card">
             <div class="section-head">
-                <h3>案件列表</h3>
-                <p>{{ filtered_count }} 条结果</p>
+                <div>
+                    <h3>案件列表</h3>
+                    <p>这里用于查看、定位、编辑和删除案件记录。</p>
+                </div>
+                <div class="list-actions">
+                    <p>{{ filtered_count }} 条结果</p>
+                    <button type="button" class="ghost-link action-button" id="toggleSelectButton">开启批量选择</button>
+                </div>
             </div>
-            <div class="table-wrap">
-                <table>
+            <form method="POST" action="/manage/batch-delete" id="batchDeleteForm">
+                <input type="hidden" name="return_page" value="{{ pagination.page }}">
+                <input type="hidden" name="return_keyword" value="{{ keyword or '' }}">
+                <input type="hidden" name="return_sort" value="{{ selected_sort or '' }}">
+                <input type="hidden" name="return_status" value="{{ selected_status or '' }}">
+                <input type="hidden" name="return_order" value="{{ selected_order or 'newest' }}">
+                <div class="batch-toolbar" id="batchToolbar">
+                    <label class="check-item compact">
+                        <input type="checkbox" id="selectAllCases">
+                        <span>全选当前页</span>
+                    </label>
+                    <button type="submit" class="danger-btn" onclick="return confirm('确定批量删除当前选择的案件吗？')">批量删除</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
                     <thead>
                         <tr>
-                            <th>案例名称</th>
+                            <th class="select-col">选择</th>
+                            <th>案件信息</th>
                             <th>创建时间</th>
-                            <th>案例类型</th>
-                            <th>操作</th>
+                            <th>处理状态</th>
+                            <th>管理操作</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for case in cases %}
                         <tr>
+                            <td class="select-col">
+                                <input type="checkbox" name="case_ids" value="{{ case.id }}" class="case-select">
+                            </td>
                             <td>
                                 <div class="case-name">{{ case.name }}</div>
-                                {% if keyword and keyword in case.name %}
-                                <span class="match-tag">命中</span>
+                                <div class="case-meta">{{ case.sort or '其他' }}</div>
+                                {% if keyword and (keyword in case.name or keyword in (case.content or '')) %}
+                                    <span class="match-tag">命中当前筛选</span>
                                 {% endif %}
                             </td>
                             <td>{{ case.time }}</td>
-                            <td>{{ case.sort }}</td>
+                            <td>
+                                <div class="status-list">
+                                    <span class="status-chip {% if case.get_actual_result() %}ok{% endif %}">真实结果{% if not case.get_actual_result() %}未录入{% endif %}</span>
+                                    <span class="status-chip {% if case.graph_result %}ok{% endif %}">图谱{% if not case.graph_result %}未生成{% endif %}</span>
+                                    <span class="status-chip {% if case.predict_result %}ok{% endif %}">预测{% if not case.predict_result %}未生成{% endif %}</span>
+                                </div>
+                            </td>
                             <td>
                                 <div class="action-links">
-                                    <a href="/annotate?case_id={{ case.id }}">标注</a>
-                                    <a href="/statistic?case_id={{ case.id }}">统计</a>
-                                    <a href="/predict?case_id={{ case.id }}">预测</a>
-                                    <form action="/delete/{{ case.id }}" method="POST">
-                                        <button type="submit" onclick="return confirm('确定删除【{{ case.name }}】吗？')" class="danger-link">删除</button>
-                                    </form>
+                                    <a href="{{ url_for('manage.manage', edit_id=case.id, keyword=keyword, sort=selected_sort, status=selected_status, order=selected_order, page=pagination.page) }}">编辑</a>
+                                    <button
+                                        type="submit"
+                                        formaction="/delete/{{ case.id }}"
+                                        formmethod="POST"
+                                        onclick="return confirm('确定删除【{{ case.name }}】吗？')"
+                                        class="danger-link"
+                                    >
+                                        删除
+                                    </button>
                                 </div>
                             </td>
                         </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="empty-row">当前没有符合条件的案件记录。</td>
+                        </tr>
                         {% endfor %}
                     </tbody>
-                </table>
-            </div>
+                    </table>
+                </div>
+            </form>
         </section>
 
         <div class="pagination">
             <div class="pagination-info">
                 {% if pagination.pages > 1 %}
                     第 {{ pagination.page }} / {{ pagination.pages }} 页
+                {% else %}
+                    共 {{ filtered_count }} 条记录
                 {% endif %}
             </div>
 
             {% if pagination.pages > 1 %}
             <div class="pagination-links">
                 {% if pagination.has_prev %}
-                    <a href="{{ url_for('manage.manage', page=1, keyword=keyword, sort=selected_sort) }}">首页</a>
-                    <a href="{{ url_for('manage.manage', page=pagination.prev_num, keyword=keyword, sort=selected_sort) }}">上一页</a>
+                    <a href="{{ url_for('manage.manage', page=1, keyword=keyword, sort=selected_sort, status=selected_status, order=selected_order) }}">首页</a>
+                    <a href="{{ url_for('manage.manage', page=pagination.prev_num, keyword=keyword, sort=selected_sort, status=selected_status, order=selected_order) }}">上一页</a>
                 {% endif %}
 
                 {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
@@ -131,7 +295,7 @@
                         {% if page_num == pagination.page %}
                             <span class="current">{{ page_num }}</span>
                         {% else %}
-                            <a href="{{ url_for('manage.manage', page=page_num, keyword=keyword, sort=selected_sort) }}">{{ page_num }}</a>
+                            <a href="{{ url_for('manage.manage', page=page_num, keyword=keyword, sort=selected_sort, status=selected_status, order=selected_order) }}">{{ page_num }}</a>
                         {% endif %}
                     {% else %}
                         <span class="ellipsis">...</span>
@@ -139,14 +303,59 @@
                 {% endfor %}
 
                 {% if pagination.has_next %}
-                    <a href="{{ url_for('manage.manage', page=pagination.next_num, keyword=keyword, sort=selected_sort) }}">下一页</a>
-                    <a href="{{ url_for('manage.manage', page=pagination.pages, keyword=keyword, sort=selected_sort) }}">末页</a>
+                    <a href="{{ url_for('manage.manage', page=pagination.next_num, keyword=keyword, sort=selected_sort, status=selected_status, order=selected_order) }}">下一页</a>
+                    <a href="{{ url_for('manage.manage', page=pagination.pages, keyword=keyword, sort=selected_sort, status=selected_status, order=selected_order) }}">末页</a>
                 {% endif %}
             </div>
             {% endif %}
         </div>
     </div>
 </body>
+<script>
+    (function() {
+        var toggleButton = document.getElementById('toggleSelectButton');
+        var batchToolbar = document.getElementById('batchToolbar');
+        var selectAll = document.getElementById('selectAllCases');
+        var checkboxes = Array.prototype.slice.call(document.querySelectorAll('.case-select'));
+        var selectCols = Array.prototype.slice.call(document.querySelectorAll('.select-col'));
+        var selecting = false;
+
+        function setSelecting(nextState) {
+            selecting = nextState;
+            selectCols.forEach(function(col) {
+                col.classList.toggle('is-visible', selecting);
+            });
+            if (batchToolbar) {
+                batchToolbar.classList.toggle('is-visible', selecting);
+            }
+            if (toggleButton) {
+                toggleButton.textContent = selecting ? '关闭批量选择' : '开启批量选择';
+            }
+            if (!selecting) {
+                checkboxes.forEach(function(item) { item.checked = false; });
+                if (selectAll) {
+                    selectAll.checked = false;
+                }
+            }
+        }
+
+        if (toggleButton) {
+            toggleButton.addEventListener('click', function() {
+                setSelecting(!selecting);
+            });
+        }
+
+        if (selectAll) {
+            selectAll.addEventListener('change', function() {
+                checkboxes.forEach(function(item) {
+                    item.checked = selectAll.checked;
+                });
+            });
+        }
+
+        setSelecting(false);
+    })();
+</script>
 <style>
     * {
         box-sizing: border-box;
@@ -190,6 +399,10 @@
 
     .page-header {
         margin-bottom: 20px;
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        align-items: flex-start;
     }
 
     .eyebrow {
@@ -223,7 +436,7 @@
 
     .summary-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 14px;
     }
 
@@ -244,9 +457,32 @@
         color: #1a365d;
     }
 
+    .header-actions,
+    .toolbar-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .toolbar-card {
+        display: flex;
+        justify-content: space-between;
+        gap: 18px;
+        align-items: flex-start;
+    }
+
+    .toolbar-card h3 {
+        margin-bottom: 8px;
+    }
+
+    .toolbar-card p {
+        margin: 0;
+        color: #718096;
+    }
+
     .search-form {
         display: grid;
-        grid-template-columns: minmax(0, 1.4fr) minmax(180px, 0.6fr) auto;
+        grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(180px, 0.6fr)) auto;
         gap: 14px;
         align-items: end;
     }
@@ -306,9 +542,110 @@
     .section-head {
         display: flex;
         justify-content: space-between;
-        align-items: center;
+        align-items: flex-start;
         gap: 12px;
         margin-bottom: 12px;
+    }
+
+    .edit-card {
+        margin-top: 0;
+    }
+
+    .edit-form {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+    }
+
+    .edit-form .field {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .edit-form .field.full {
+        grid-column: 1 / -1;
+    }
+
+    .edit-form textarea,
+    .edit-form input,
+    .edit-form select {
+        width: 100%;
+        font-size: 14px;
+        padding: 10px 12px;
+        border: 1px solid #cbd5e0;
+        border-radius: 10px;
+        background: white;
+    }
+
+    .edit-form textarea:focus,
+    .edit-form input:focus,
+    .edit-form select:focus {
+        outline: none;
+        border-color: #3182ce;
+        box-shadow: 0 0 0 3px rgba(49, 130, 206, 0.12);
+    }
+
+    .edit-form textarea {
+        min-height: 120px;
+        resize: vertical;
+    }
+
+    .edit-form .content-input {
+        min-height: 220px;
+    }
+
+    .edit-actions {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .check-grid {
+        display: grid;
+        gap: 10px;
+    }
+
+    .check-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid #d7e6f7;
+        background: #f8fbff;
+        color: #4a5568;
+    }
+
+    .check-item.compact {
+        padding: 0;
+        border: none;
+        background: transparent;
+    }
+
+    .list-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .action-button {
+        cursor: pointer;
+    }
+
+    .batch-toolbar {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 0 14px;
+        flex-wrap: wrap;
+    }
+
+    .batch-toolbar.is-visible {
+        display: flex;
     }
 
     .table-wrap {
@@ -339,9 +676,24 @@
         background-color: #f7fafc;
     }
 
+    .select-col {
+        display: none;
+        width: 56px;
+    }
+
+    .select-col.is-visible {
+        display: table-cell;
+    }
+
     .case-name {
         font-weight: 700;
         color: #1a365d;
+    }
+
+    .case-meta {
+        margin-top: 4px;
+        color: #718096;
+        font-size: 13px;
     }
 
     .match-tag {
@@ -375,6 +727,69 @@
 
     .danger-link {
         color: #e53e3e;
+    }
+
+    .danger-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 42px;
+        padding: 0 16px;
+        border-radius: 10px;
+        border: none;
+        background: #e53e3e;
+        color: white;
+        cursor: pointer;
+    }
+
+    .status-list {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .status-chip {
+        display: inline-flex;
+        align-items: center;
+        min-height: 28px;
+        padding: 0 10px;
+        border-radius: 999px;
+        background: #edf2f7;
+        color: #718096;
+        font-size: 12px;
+        border: 1px solid #e2e8f0;
+    }
+
+    .status-chip.ok {
+        background: #e6ffed;
+        color: #1f7a3b;
+        border-color: #b7efca;
+    }
+
+    .empty-row {
+        text-align: center;
+        color: #718096;
+        padding: 24px 12px;
+    }
+
+    .flash {
+        padding: 12px 14px;
+        border-radius: 12px;
+        margin: 0 0 18px 0;
+        border: 1px solid transparent;
+        background-color: white;
+    }
+
+    .flash-success {
+        background-color: #e6ffed;
+        color: #1f7a3b;
+        border-color: #b7efca;
+    }
+
+    .flash-error {
+        background-color: #fff5f5;
+        color: #c53030;
+        border-color: #feb2b2;
     }
 
     .pagination {
@@ -421,13 +836,19 @@
 
     @media (max-width: 1000px) {
         .summary-grid,
-        .search-form {
+        .search-form,
+        .edit-form {
             grid-template-columns: 1fr;
         }
 
         .actions {
             flex-direction: row;
             justify-content: flex-start;
+        }
+
+        .page-header,
+        .toolbar-card {
+            flex-direction: column;
         }
     }
 

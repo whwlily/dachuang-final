@@ -38,7 +38,7 @@
                 <div>
                     <h2>{{ case.name or '未命名案件' }}</h2>
                     <p class="case-meta">{{ case.sort or '其他' }} · {{ case.time }}</p>
-                    <p class="case-desc">当前预测方法：{{ predict_method_labels.get(case.predict_method or 'official_step', case.predict_method or 'official_step') }}</p>
+                    <p class="case-desc">当前预测通道：{{ predict_method_labels.get(case.predict_method or 'official_step', case.predict_method or 'official_step') }}</p>
                     <p class="hint">你可以在本页完成三件事：查看当前预测结果、与真实判决逐项比对、切换模型后重新生成预测。</p>
                 </div>
                 <div class="case-actions">
@@ -93,7 +93,7 @@
                     <div class="form-row">
                         <div class="field">
                             <label for="predict_method"><strong>切换预测模型</strong></label>
-                            <p class="field-help">用于测试不同预测链路在同一案件上的输出差异，重新预测后页面会展示最新结果。</p>
+                            <p class="field-help">用途：对同一案件使用不同预测通道生成结果，方便你比较哪种输出更贴近真实判决。重新预测会覆盖旧结果，并展示最新输出。</p>
                             <select id="predict_method" name="predict_method" class="method-select">
                                 {% for value, label in predict_method_options %}
                                     <option value="{{ value }}" {% if (case.predict_method or 'official_step') == value %}selected{% endif %}>
@@ -107,6 +107,46 @@
                         </div>
                     </div>
                 </form>
+            </section>
+
+            <section class="card">
+                <div class="section-head">
+                    <div>
+                        <h3>预测通道命名（用于标注）</h3>
+                        <p class="hint">用途：你可以根据实际效果给通道起一个更好记的名字（例如“效果最好-刑期准”“适合罪名”）。该命名仅对当前浏览器生效。</p>
+                    </div>
+                </div>
+                <form action="/predict/labels" method="POST" class="label-form">
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="label_method"><strong>选择通道</strong></label>
+                            <select id="label_method" name="method" class="method-select">
+                                {% for value, label in predict_method_options %}
+                                    <option value="{{ value }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="label_value"><strong>自定义显示名</strong></label>
+                            <input id="label_value" name="label" type="text" maxlength="30" placeholder="例如：刑期更准 / 罪名更准 / 口径更严谨">
+                            <p class="field-help">留空提交可清除别名，恢复默认显示。</p>
+                        </div>
+                        <div class="field action-field">
+                            <button type="submit" class="primary-btn">保存别名</button>
+                        </div>
+                    </div>
+                </form>
+
+                {% if ui_predict_method_labels %}
+                    <div class="label-list">
+                        {% for value, _ in predict_method_options %}
+                            <div class="label-item">
+                                <span class="label-key">通道 {{ loop.index }}</span>
+                                <span class="label-val">{{ ui_predict_method_labels.get(value, value) }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
             </section>
 
             <section class="grid">

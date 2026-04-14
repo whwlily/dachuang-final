@@ -1,17 +1,39 @@
 from flask import Blueprint, render_template, session, request, redirect, url_for, flash
 from .database import db, Case
 import re
+from settings import settings
 
 predict_bp = Blueprint('predict', __name__)
 
-PREDICT_METHOD_OPTIONS = [
-    ('official_step', '方案1：DeepSeek 官方直连'),
-    ('self_hosted_lawgpt', '方案2：自部署微调模型（LawGPT）'),
-    ('coze_workflow', '方案3：Coze 工作流'),
-    ('langgraph_workflow', '方案4：LangGraph 多步工作流'),
+_DEFAULT_METHOD_ORDER = [
+    'official_step',
+    'self_hosted_lawgpt',
+    'coze_workflow',
+    'langgraph_workflow',
 ]
 
-PREDICT_METHOD_LABELS = dict(PREDICT_METHOD_OPTIONS)
+_UI_LABELS_SESSION_KEY = 'ui_predict_method_labels'
+
+
+def _allowed_predict_methods():
+    return list(_DEFAULT_METHOD_ORDER)
+
+
+def _get_ui_predict_method_labels():
+    base = dict(settings.PREDICT_METHOD_LABELS or {})
+    overrides = session.get(_UI_LABELS_SESSION_KEY) or {}
+    if not isinstance(overrides, dict):
+        overrides = {}
+    for method in _allowed_predict_methods():
+        value = overrides.get(method)
+        if isinstance(value, str) and value.strip():
+            base[method] = value.strip()
+    return base
+
+
+def _get_predict_method_options():
+    labels = _get_ui_predict_method_labels()
+    return [(method, labels.get(method, method)) for method in _allowed_predict_methods()]
 
 TERM_PATTERNS = [
     ('有期徒刑', r'决定执行有期徒刑(?:([零〇一二两三四五六七八九十百千\d]+)年)?(?:([零〇一二两三四五六七八九十百千\d]+)个?月)?'),
@@ -590,10 +612,39 @@ def predict():
     return render_template(
         'predict.html',
         cases=cases,
-        predict_method_options=PREDICT_METHOD_OPTIONS,
-        predict_method_labels=PREDICT_METHOD_LABELS,
+        predict_method_options=_get_predict_method_options(),
+        predict_method_labels=_get_ui_predict_method_labels(),
+        ui_predict_method_labels=_get_ui_predict_method_labels(),
         prediction_detail=_build_prediction_detail(case) if case else None,
     )
+
+
+@predict_bp.route('/predict/labels', methods=['POST'])
+def save_predict_method_labels():
+    method = (request.form.get('method') or '').strip()
+    label = (request.form.get('label') or '').strip()
+
+    if method not in _allowed_predict_methods():
+        flash('预测通道不存在，无法保存别名。', 'error')
+        return redirect(url_for('predict.predict'))
+
+    if len(label) > 30:
+        flash('别名过长，请控制在 30 个字以内。', 'error')
+        return redirect(url_for('predict.predict'))
+
+    current = session.get(_UI_LABELS_SESSION_KEY) or {}
+    if not isinstance(current, dict):
+        current = {}
+
+    if label:
+        current[method] = label
+        flash('已保存预测通道别名（仅对当前浏览器生效）。', 'success')
+    else:
+        current.pop(method, None)
+        flash('已清除该通道别名，恢复默认显示。', 'success')
+
+    session[_UI_LABELS_SESSION_KEY] = current
+    return redirect(url_for('predict.predict'))
 
 
 @predict_bp.route('/predict/retry', methods=['POST'])
@@ -618,7 +669,7 @@ def retry_prediction():
         from .api import predict_judgement_with_api
 
         selected_method = (request.form.get('predict_method') or '').strip() or case.predict_method or 'official_step'
-        if selected_method not in PREDICT_METHOD_LABELS:
+        if selected_method not in _allowed_predict_methods():
             flash('选择的预测模型不存在。', 'error')
             return redirect(url_for('predict.predict', case_id=case_id))
 
@@ -639,10 +690,10 @@ def retry_prediction():
         db.session.commit()
 
         if prediction_result.get('success'):
-            method_label = PREDICT_METHOD_LABELS.get(case.predict_method, case.predict_method)
+            method_label = _get_ui_predict_method_labels().get(case.predict_method, case.predict_method)
             flash(f'已使用 {method_label} 重新预测，页面展示的是最新结果。', 'success')
         else:
-            method_label = PREDICT_METHOD_LABELS.get(selected_method, selected_method)
+            method_label = _get_ui_predict_method_labels().get(selected_method, selected_method)
             flash(f'已尝试切换到 {method_label} 并重新预测，但本次调用未成功。', 'warning')
     except Exception as exc:
         db.session.rollback()

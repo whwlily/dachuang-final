@@ -1,4 +1,5 @@
 import os
+import json
 from dotenv import load_dotenv
 from urllib.parse import quote_plus
 
@@ -26,6 +27,35 @@ class Settings:
 
     # 判决预测方法配置（四种方案）
     PREDICT_METHOD_DEFAULT = os.getenv('PREDICT_METHOD_DEFAULT', 'official_step')
+
+    # 预测通道显示名称（可选自定义）
+    # 用法：在 .env 中配置 PREDICT_METHOD_LABELS_JSON
+    # 例如：{"official_step":"标准预测（DeepSeek）","self_hosted_lawgpt":"本地模型A","coze_workflow":"工作流B","langgraph_workflow":"多步骤工作流"}
+    PREDICT_METHOD_LABELS_JSON = os.getenv('PREDICT_METHOD_LABELS_JSON', '').strip()
+
+    @property
+    def PREDICT_METHOD_LABELS(self):
+        default_labels = {
+            "official_step": "标准预测（推荐）",
+            "self_hosted_lawgpt": "备用通道 A（预留）",
+            "coze_workflow": "备用通道 B（预留）",
+            "langgraph_workflow": "多步骤通道（预留）",
+        }
+        if not self.PREDICT_METHOD_LABELS_JSON:
+            return default_labels
+        try:
+            parsed = json.loads(self.PREDICT_METHOD_LABELS_JSON)
+            if not isinstance(parsed, dict):
+                return default_labels
+            merged = dict(default_labels)
+            for key, value in parsed.items():
+                if not key:
+                    continue
+                if isinstance(value, str) and value.strip():
+                    merged[str(key)] = value.strip()
+            return merged
+        except Exception:
+            return default_labels
 
     # 方案1：官方现成大模型（硅基流动）
     SILICONFLOW_API_KEY = os.getenv('SILICONFLOW_API_KEY')

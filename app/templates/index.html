@@ -19,10 +19,10 @@
             <div>
                 <p class="eyebrow">Judicial Intelligence Console</p>
                 <h1>司法智能研判与知识图谱平台</h1>
-                <p class="subhead">首页是整个平台的统一入口。你可以先提交裁判文书，再按业务流程依次进入标注、统计、预测和管理模块完成后续操作。</p>
+                <p class="subhead">首页负责新案件提交和业务功能直达，管理页面则单独负责案件库的增删改查与维护。</p>
             </div>
             <div class="topbar-meta">
-                <span class="meta-chip">在线模块 5</span>
+                <span class="meta-chip">业务入口 3</span>
                 <span class="meta-chip">最新案件 {{ latest_case.name if latest_case else '暂无案件' }}</span>
             </div>
         </header>
@@ -30,11 +30,11 @@
         <section class="hero-panel">
             <div class="hero-copy">
                 <div class="hero-tag">首页驾驶舱</div>
-                <h2>从首页开始进入案件处理全流程</h2>
-                <p>建议先在本页提交裁判文书和真实判决结果，系统会自动生成案件分析、知识图谱和预测结果。提交完成后，再通过下方模块卡片进入对应页面做查看、核对和管理。</p>
+                <h2>先提交案件，再选择后续业务功能</h2>
+                <p>首页现在只承担两类事情：录入新案件，以及从最近案件出发直接进入标注、统计、预测三类业务页面。如果你要做案件库维护，请进入管理页面集中处理。</p>
                 <div class="hero-actions">
-                    <a class="primary-btn" href="#submit-panel">先去提交文书</a>
-                    <a class="secondary-btn" href="/manage">查看已有案件</a>
+                    <a class="primary-btn" href="#submit-panel">录入新案件</a>
+                    <a class="secondary-btn" href="/manage">进入案件管理中心</a>
                 </div>
             </div>
             <div class="hero-stats">
@@ -59,12 +59,15 @@
 
         <section class="module-section">
             <div class="section-head">
-                <h3>功能导航模块</h3>
-                <p>如果你已经提交过案件，可以从这里按需要进入不同功能页面。</p>
+                <h3>案件功能直达</h3>
+                <p>这里提供标注、统计、预测三个业务入口。若已有最近案件，可直接点击进入对应页面处理。</p>
             </div>
+            {% if not latest_case %}
+                <p class="module-hint">当前还没有案件记录，请先在下方提交案件，提交完成后这里会自动指向最近一条案件。</p>
+            {% endif %}
             <div class="module-grid">
                 {% for card in module_cards %}
-                    <a class="module-card accent-{{ card.accent }}" href="{{ card.href }}">
+                    <a class="module-card accent-{{ card.accent }} {% if not latest_case %}is-disabled{% endif %}" href="{% if latest_case %}{{ card.href }}?case_id={{ latest_case.id }}{% else %}#submit-panel{% endif %}">
                         <div class="module-card-top">
                             <span class="module-tag">{{ card.tag }}</span>
                             <span class="module-arrow">></span>
@@ -83,50 +86,66 @@
 
         <section id="submit-panel" class="workbench">
             <div class="section-head">
-                <h3>文书提交工作台</h3>
-                <p>首次使用建议从这里开始。提交后系统会自动创建案件，并串联后续分析、图谱和预测流程。</p>
+                <h3>新案件提交入口</h3>
+                <p>需要新增案件时，从这里提交文书内容。提交成功后，系统会自动创建案件，并进入后续分析、图谱和预测处理。</p>
             </div>
 
             <div class="workbench-grid">
                 <div class="submit-card">
-                    <form action="/casesubmit" method="POST" class="submit-form">
+                    <form action="/casesubmit" method="POST" class="submit-form" id="caseSubmitForm">
                         <label for="content">裁判文书内容</label>
-                        <textarea id="content" name="content" placeholder="请先粘贴完整裁判文书正文。内容越完整，后续的案件分析、知识图谱抽取和判决预测通常越稳定。"></textarea>
+                        <textarea id="content" name="content" required placeholder="请先粘贴完整裁判文书正文。内容越完整，后续的案件分析、知识图谱抽取和判决预测通常越稳定。"></textarea>
 
                         <label for="result">真实判决结果</label>
-                        <input id="result" type="text" name="result" placeholder="建议填写真实判决结果，用于后续在预测页进行模型输出与真实结果的对照分析" class="result-input">
+                        <input id="result" type="text" name="result" placeholder="建议填写真实判决结果（例如：罪名+刑期），用于后续在预测页做对照分析" class="result-input">
 
-                        <label for="predict_method">预测方法</label>
-                        <select id="predict_method" name="predict_method" class="method-select">
-                            <option value="official_step" selected>方案1：官方现成大模型（DeepSeek）</option>
-                            <option value="self_hosted_lawgpt">方案2：自部署微调模型（LawGPT预留）</option>
-                            <option value="coze_workflow">方案3：Coze工作流+知识库（预留）</option>
-                            <option value="langgraph_workflow">方案4：LangGraph多步工作流（分支路由+校验回路）</option>
-                        </select>
+                        <details class="advanced-box">
+                            <summary>高级设置（可选）</summary>
+                            <div class="advanced-body">
+                                <label for="predict_method">预测通道</label>
+                                <p class="field-help">默认推荐“标准预测”。如需对比不同预测通道，可在预测页切换；此处仅用于提交时选择初始通道。</p>
+                                <select id="predict_method" name="predict_method" class="method-select">
+                                    {% for value, label in (predict_method_options or []) %}
+                                        <option value="{{ value }}" {% if (predict_method_default or 'official_step') == value %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
 
-                        <label for="predict_prompt_template">预测提示词模板（可选）</label>
-                        <textarea id="predict_prompt_template" name="predict_prompt_template" class="prompt-input" placeholder="如需调整模型输出风格或补充规则，可在这里填写自定义提示词模板。可用占位符 {case_type} 和 {content}。"></textarea>
+                                <label for="predict_prompt_template">输出偏好（可选）</label>
+                                <p class="field-help">仅在你需要调整输出格式、补充规则时填写。普通使用无需填写。</p>
+                                <textarea id="predict_prompt_template" name="predict_prompt_template" class="prompt-input" placeholder="可选：填写额外要求，例如“请先给出罪名，再给出刑期，并列出关键依据句”。"></textarea>
+                            </div>
+                        </details>
 
-                        <button type="submit" class="submit-btn">提交案件并进入后续流程</button>
+                        <button type="submit" class="submit-btn" id="submitCaseButton">提交案件并进入后续流程</button>
                     </form>
                 </div>
 
                 <div class="info-card">
                     <div class="info-panel">
                         <span class="info-kicker">使用说明</span>
-                        <h4>提交一条案件后，建议这样使用平台</h4>
+                        <h4>提交一条案件后，建议这样使用</h4>
                         <ul>
                             <li>第 1 步：在左侧填写裁判文书内容，必要时补充真实判决结果与预测方法。</li>
                             <li>第 2 步：提交后系统会自动完成案件基础信息分析，并生成知识图谱与预测结果。</li>
-                            <li>第 3 步：进入标注页核对摘要和关键信息，再到统计页查看图谱，最后在预测页对照真实结果。</li>
+                            <li>第 3 步：在首页上方直接选择标注、统计或预测页面，进入对应业务流程。</li>
+                            <li>第 4 步：如需统一维护案件内容、搜索历史案件或删除数据，请进入管理页面操作。</li>
                         </ul>
                     </div>
 
                     <div class="info-panel compact">
-                        <span class="info-kicker">快捷入口</span>
+                        <span class="info-kicker">管理与快捷入口</span>
+                        <h4>案件管理中心</h4>
+                        <p>管理页面专门负责案件的增删改查。你可以在那里搜索案件、编辑案件内容、删除案件，统一维护案件库。</p>
+                        <div class="quick-links">
+                            <a href="/manage">去管理页面</a>
+                        </div>
+                    </div>
+
+                    <div class="info-panel compact">
+                        <span class="info-kicker">最近案件</span>
                         {% if latest_case %}
                             <h4>{{ latest_case.name }}</h4>
-                            <p>你可以从这里继续处理最近一条案件，避免重复回到首页查找入口。</p>
+                            <p>你可以从这里继续处理最近一条案件，直接进入标注、统计或预测页面。</p>
                             <div class="quick-links">
                                 <a href="/annotate?case_id={{ latest_case.id }}">去标注</a>
                                 <a href="/statistic?case_id={{ latest_case.id }}">去统计</a>
@@ -134,14 +153,108 @@
                             </div>
                         {% else %}
                             <h4>暂无案件</h4>
-                            <p>提交第一条文书后，这里会自动出现最近案件的快捷入口。</p>
+                            <p>提交第一条文书后，这里会自动出现最近案件的业务快捷入口。</p>
                         {% endif %}
                     </div>
                 </div>
             </div>
         </section>
     </div>
-</body>
+    <div class="loading-overlay" id="submitLoadingOverlay" aria-live="polite" aria-hidden="true">
+        <div class="loading-dialog">
+            <div class="loading-spinner" aria-hidden="true"></div>
+            <p class="loading-kicker">案件处理中</p>
+            <h3>系统正在分析文书，请稍候</h3>
+            <p class="loading-text" id="loadingStatusText">正在提交案件并初始化处理流程...</p>
+            <div class="loading-progress">
+                <span class="loading-progress-bar"></span>
+            </div>
+            <div class="loading-steps">
+                <div class="loading-step is-active">
+                    <strong>步骤 1</strong>
+                    <span>写入案件并校验基础信息</span>
+                </div>
+                <div class="loading-step">
+                    <strong>步骤 2</strong>
+                    <span>智能分析文书内容并提取关键信息</span>
+                </div>
+                <div class="loading-step">
+                    <strong>步骤 3</strong>
+                    <span>抽取知识图谱并生成预测结果</span>
+                </div>
+            </div>
+            <p class="loading-footnote">文书较长或接口响应较慢时，等待时间会更久，请不要重复提交。</p>
+        </div>
+    </div>
+<script>
+    (function() {
+        var form = document.getElementById('caseSubmitForm');
+        var overlay = document.getElementById('submitLoadingOverlay');
+        var submitButton = document.getElementById('submitCaseButton');
+        var statusText = document.getElementById('loadingStatusText');
+        var steps = overlay ? Array.prototype.slice.call(overlay.querySelectorAll('.loading-step')) : [];
+        var submitting = false;
+        var timer = null;
+        var messages = [
+            '正在提交案件并初始化处理流程...',
+            '正在调用模型分析案件摘要、关键词与基础信息...',
+            '正在抽取知识图谱关系并生成预测结果...',
+            '任务仍在执行中，请耐心等待页面自动跳转...'
+        ];
+
+        function startLoadingTips() {
+            var messageIndex = 0;
+            statusText.textContent = messages[0];
+            timer = window.setInterval(function() {
+                messageIndex = (messageIndex + 1) % messages.length;
+                statusText.textContent = messages[messageIndex];
+                steps.forEach(function(step, index) {
+                    step.classList.toggle('is-active', index <= Math.min(messageIndex, steps.length - 1));
+                });
+            }, 2200);
+        }
+
+        if (!form || !overlay || !submitButton || !statusText) {
+            return;
+        }
+
+        form.addEventListener('submit', function(event) {
+            if (submitting) {
+                return;
+            }
+            if (!form.checkValidity()) {
+                return;
+            }
+
+            event.preventDefault();
+            submitting = true;
+            overlay.classList.add('is-visible');
+            overlay.setAttribute('aria-hidden', 'false');
+            submitButton.disabled = true;
+            submitButton.textContent = '案件处理中，请稍候...';
+            startLoadingTips();
+
+            window.setTimeout(function() {
+                form.submit();
+            }, 120);
+        });
+
+        window.addEventListener('pageshow', function() {
+            if (timer) {
+                window.clearInterval(timer);
+            }
+            submitting = false;
+            overlay.classList.remove('is-visible');
+            overlay.setAttribute('aria-hidden', 'true');
+            submitButton.disabled = false;
+            submitButton.textContent = '提交案件并进入后续流程';
+            statusText.textContent = messages[0];
+            steps.forEach(function(step, index) {
+                step.classList.toggle('is-active', index === 0);
+            });
+        });
+    })();
+</script>
 </html>
 <style>
     :root {
@@ -367,6 +480,12 @@
         margin-bottom: 22px;
     }
 
+    .module-hint {
+        margin: -4px 0 18px;
+        color: var(--muted);
+        font-size: 14px;
+    }
+
     .section-head {
         display: flex;
         align-items: flex-end;
@@ -388,7 +507,7 @@
 
     .module-grid {
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 16px;
     }
 
@@ -408,6 +527,10 @@
         transform: translateY(-4px);
         box-shadow: 0 10px 24px rgba(44, 82, 130, 0.12);
         border-color: #90cdf4;
+    }
+
+    .module-card.is-disabled {
+        opacity: 0.92;
     }
 
     .module-card::after {
@@ -528,9 +651,41 @@
         min-height: 110px;
     }
 
+    .field-help {
+        margin: -6px 0 6px;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    .advanced-box {
+        border-radius: 14px;
+        border: 1px solid #d7e6f7;
+        background: #f8fbff;
+        padding: 12px 14px;
+    }
+
+    .advanced-box summary {
+        cursor: pointer;
+        color: #2c5282;
+        font-weight: 700;
+    }
+
+    .advanced-body {
+        margin-top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
     .submit-btn {
         margin-top: 6px;
         border: none;
+    }
+
+    .submit-btn:disabled {
+        cursor: wait;
+        opacity: 0.88;
     }
 
     .info-card {
@@ -577,6 +732,148 @@
         background: #e2efff;
     }
 
+    .loading-overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: rgba(15, 23, 42, 0.42);
+        backdrop-filter: blur(6px);
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.18s ease, visibility 0.18s ease;
+        z-index: 9999;
+    }
+
+    .loading-overlay.is-visible {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    .loading-dialog {
+        width: min(560px, 100%);
+        padding: 28px;
+        border-radius: 24px;
+        background: rgba(255, 255, 255, 0.97);
+        border: 1px solid rgba(207, 227, 248, 0.95);
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+    }
+
+    .loading-spinner {
+        width: 54px;
+        height: 54px;
+        margin-bottom: 18px;
+        border-radius: 50%;
+        border: 4px solid #dbeafe;
+        border-top-color: #2c5282;
+        animation: submit-spin 0.9s linear infinite;
+    }
+
+    .loading-kicker {
+        margin: 0 0 6px;
+        color: #3182ce;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+    }
+
+    .loading-dialog h3 {
+        margin: 0 0 10px;
+        font-size: 28px;
+        color: #1a365d;
+    }
+
+    .loading-text,
+    .loading-footnote {
+        color: #4a5568;
+    }
+
+    .loading-text {
+        margin: 0 0 16px;
+        min-height: 28px;
+    }
+
+    .loading-progress {
+        position: relative;
+        height: 10px;
+        margin-bottom: 18px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #e6f0fb;
+    }
+
+    .loading-progress-bar {
+        position: absolute;
+        top: 0;
+        left: -35%;
+        width: 35%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #3182ce, #63b3ed);
+        animation: submit-progress 1.4s ease-in-out infinite;
+    }
+
+    .loading-steps {
+        display: grid;
+        gap: 10px;
+    }
+
+    .loading-step {
+        display: grid;
+        grid-template-columns: 72px 1fr;
+        gap: 12px;
+        align-items: center;
+        padding: 12px 14px;
+        border-radius: 14px;
+        border: 1px solid #dbeafe;
+        background: #f8fbff;
+        color: #718096;
+        transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+    }
+
+    .loading-step strong {
+        color: inherit;
+        font-size: 13px;
+    }
+
+    .loading-step span {
+        line-height: 1.5;
+    }
+
+    .loading-step.is-active {
+        color: #1a365d;
+        border-color: #90cdf4;
+        background: #edf6ff;
+    }
+
+    .loading-footnote {
+        margin: 16px 0 0;
+        font-size: 13px;
+    }
+
+    @keyframes submit-spin {
+        from {
+            transform: rotate(0deg);
+        }
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    @keyframes submit-progress {
+        0% {
+            left: -35%;
+        }
+        100% {
+            left: 100%;
+        }
+    }
+
     @media (max-width: 1200px) {
         .module-grid {
             grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -613,6 +910,19 @@
 
         .module-grid,
         .hero-stats {
+            grid-template-columns: 1fr;
+        }
+
+        .loading-dialog {
+            padding: 22px;
+            border-radius: 18px;
+        }
+
+        .loading-dialog h3 {
+            font-size: 24px;
+        }
+
+        .loading-step {
             grid-template-columns: 1fr;
         }
     }

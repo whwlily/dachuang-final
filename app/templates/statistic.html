@@ -116,15 +116,15 @@
                     <div class="card graph-summary-card">
                         <div class="section-title-wrap">
                             <h3>图谱探索区</h3>
-                            <p>点击左侧结构化列表可联动高亮图谱；点击图谱节点仍保留原有悬浮窗查看文书证据。</p>
+                            <p>用途：用“关系图”的方式快速理解案件结构。你可以先点左侧人物/事件列表定位，再在图上继续展开查看；点击节点会弹出文书片段，帮助核对来源。</p>
                         </div>
                         <div class="control-row">
-                            <label class="switch-label"><input type="checkbox" id="autoSimplify"> 自动简化（围绕核心人物保留两跳子图）</label>
+                            <label class="switch-label"><input type="checkbox" id="autoSimplify"> 自动简化（只保留与核心人物“相隔两层关系以内”的内容，减少干扰）</label>
                             <button id="applySimplifyBtn" type="button" class="ghost-btn">应用</button>
                             <button id="resetGraphBtn" type="button" class="ghost-btn muted">重置</button>
-                            <span class="slider-label">事件密度</span>
+                            <span class="slider-label">显示事件数量</span>
                             <input id="eventTopSlider" type="range" min="10" max="120" value="40" step="5">
-                            <span id="eventTopValue" class="slider-value">Top-40</span>
+                            <span id="eventTopValue" class="slider-value">显示 40 条</span>
                         </div>
                     </div>
 
@@ -143,7 +143,7 @@
             </section>
 
             <details class="card detail-box">
-                <summary>人工纠偏：勾选需要删除的节点/关系并保存</summary>
+                <summary>图谱纠偏：勾选不正确的节点/关系并保存（用于清理误抽取内容）</summary>
                 <div class="edit-grid">
                     <div>
                         <h4>节点</h4>
@@ -162,7 +162,7 @@
             </details>
 
             <details class="card detail-box">
-                <summary>查看抽取原始 JSON（调试用）</summary>
+                <summary>查看抽取明细（用于复核来源，普通使用可忽略）</summary>
                 <pre class="raw-json">{{ raw_json }}</pre>
             </details>
 
@@ -211,7 +211,7 @@
                   });
                   const es = document.getElementById('eventTopSlider');
                   const ev = document.getElementById('eventTopValue');
-                  es.addEventListener('input', () => { ev.textContent = 'Top-' + es.value; });
+                  es.addEventListener('input', () => { ev.textContent = '显示 ' + es.value + ' 条'; });
                 }
 
                 function applySimplifyAndRender() {
